@@ -8,6 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -112,6 +113,7 @@
     background-position: right 12px center;
     padding-right: 32px;
   }
+  .field select:disabled { opacity: 0.55; cursor: not-allowed; }
   .field input:focus,
   .field select:focus,
   .field textarea:focus {
@@ -160,7 +162,7 @@
   .corner-btn svg { width: 30px; height: 30px; }
 
   /* Dot style tabs */
-  .tabs { display: flex; gap: 6px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
   .tab {
     padding: 6px 14px;
     border-radius: 20px;
@@ -288,9 +290,52 @@
     .layout { grid-template-columns: 1fr; }
     .preview-card { position: static; }
   }
+
+  /* Loading overlay khi đang tạo/tải mã QR */
+  #loadingOverlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(0,0,0,0.45);
+    backdrop-filter: blur(2px);
+    align-items: center;
+    justify-content: center;
+  }
+  #loadingOverlay.visible { display: flex; }
+  .loading-box {
+    background: var(--bg-primary);
+    border-radius: var(--radius-lg);
+    padding: 1.75rem 2.25rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.25);
+  }
+  .loading-spinner {
+    width: 40px; height: 40px;
+    border: 4px solid var(--border-mid);
+    border-top-color: var(--text-primary);
+    border-radius: 50%;
+    animation: loading-spin 0.8s linear infinite;
+  }
+  @keyframes loading-spin { to { transform: rotate(360deg); } }
+  .loading-text {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--text-primary);
+    text-align: center;
+  }
 </style>
 </head>
 <body>
+<div id="loadingOverlay">
+  <div class="loading-box">
+    <div class="loading-spinner"></div>
+    <div class="loading-text" id="loadingText">Đang xử lý...</div>
+  </div>
+</div>
 <div class="container">
 
   <header>
@@ -307,22 +352,41 @@
       <div class="card">
         <div class="card-title">Nội dung</div>
         <div class="field">
-          <label>Loại</label>
-          <select id="qrType" onchange="updateFields()">
-            <option value="url">🔗 Website / URL</option>
-            <option value="text">📝 Văn bản tự do</option>
-            <option value="json">🗂 Dữ liệu JSON</option>
-            <option value="email">📧 Email</option>
-            <option value="phone">📞 Số điện thoại</option>
-            <option value="wifi">📶 WiFi</option>
-            <option value="vcard">👤 Danh thiếp (vCard)</option>
-          </select>
+          <label>Chế độ tạo</label>
+          <div class="tabs" id="modeTabs">
+            <button class="tab active" data-mode="single" onclick="pickMode(this)">Đơn</button>
+            <button class="tab" data-mode="batch" onclick="pickMode(this)">Hàng loạt</button>
+          </div>
         </div>
-        <div id="mainFieldWrap" class="field">
-          <label id="mainLabel">URL</label>
-          <input type="text" id="mainInput" placeholder="https://example.com">
+
+        <div id="singleModeWrap">
+          <div class="field">
+            <label>Loại</label>
+            <select id="qrType" onchange="updateFields()">
+              <option value="url">🔗 Website / URL</option>
+              <option value="text">📝 Văn bản tự do</option>
+              <option value="json">🗂 Dữ liệu JSON</option>
+              <option value="email">📧 Email</option>
+              <option value="phone">📞 Số điện thoại</option>
+              <option value="wifi">📶 WiFi</option>
+              <option value="vcard">👤 Danh thiếp (vCard)</option>
+            </select>
+          </div>
+          <div id="mainFieldWrap" class="field">
+            <label id="mainLabel">URL</label>
+            <input type="text" id="mainInput" placeholder="https://example.com">
+          </div>
+          <div id="extraFields"></div>
         </div>
-        <div id="extraFields"></div>
+
+        <div id="batchModeWrap" class="field" style="display:none">
+          <label>Danh sách nội dung (mỗi dòng 1 mã QR)</label>
+          <textarea id="batchInput" style="min-height:140px;font-family:monospace;font-size:13px" placeholder="https://example.com/1
+https://example.com/2
+Xin chào các bạn"></textarea>
+          <div style="font-size:12px;color:var(--text-secondary);margin-top:4px">Mỗi dòng là nội dung thô cho 1 mã QR (URL, văn bản, tel:..., mailto:...). Cùng dùng chung màu sắc/kiểu dáng/logo bên dưới. Tải về sẽ tự nén thành .zip nếu có nhiều hơn 1 mã.</div>
+        </div>
+
         <div class="field">
           <label>Mức sửa lỗi</label>
           <select id="ecLevel">
@@ -427,6 +491,38 @@
           </div>
         </div>
       </div>
+
+      <!-- Logo / Icon -->
+      <div class="card">
+        <div class="card-title">Logo / Icon ở giữa <span class="badge">tuỳ chọn</span></div>
+        <div class="field">
+          <label>Tải ảnh lên (từ máy tính)</label>
+          <div style="display:flex;align-items:center;gap:10px">
+            <input type="file" id="logoInput" accept="image/*" onchange="handleLogoUpload(event)" style="flex:1">
+            <img id="logoPreview" style="display:none;width:36px;height:36px;border-radius:6px;object-fit:cover;border:0.5px solid var(--border-mid);flex-shrink:0">
+            <button class="btn-dl" id="btnRemoveLogo" style="display:none;flex:0 0 auto;padding:9px 10px" onclick="removeLogo()" title="Xoá logo">
+              <i class="ti ti-x"></i>
+            </button>
+          </div>
+        </div>
+        <div class="field" id="logoOptsWrap" style="display:none">
+          <label>Hình dạng logo</label>
+          <div class="tabs" id="logoShapeTabs">
+            <button class="tab active" data-shape="circle" onclick="pickLogoShape(this)">Tròn</button>
+            <button class="tab" data-shape="square" onclick="pickLogoShape(this)">Vuông</button>
+          </div>
+        </div>
+        <div class="field" id="logoSizeWrap" style="display:none">
+          <label>Kích thước logo</label>
+          <div class="range-row">
+            <input type="range" min="10" max="25" value="15" step="1" id="logoSize"
+              oninput="document.getElementById('logoSizeVal').textContent=this.value+'%';if(generated)generateQR()">
+            <span class="range-val" id="logoSizeVal">15%</span>
+          </div>
+        </div>
+        <div class="msg" id="logoMsg"></div>
+      </div>
+
     </div>
 
     <!-- RIGHT: Preview -->
@@ -441,6 +537,24 @@
         <div class="field">
           <label>Tên file khi tải</label>
           <input type="text" id="fileName" value="qr-studio" placeholder="Nhập tên file...">
+        </div>
+        <div id="sheetOptionsWrap">
+          <div class="field">
+            <label>Số lượng khi tải <span class="badge">mã giống nhau</span></label>
+            <input type="number" id="sheetQty" min="1" max="200" value="1" oninput="onSheetQtyChange()">
+          </div>
+          <div class="field" id="sheetPaperWrap" style="display:none">
+            <label>Khổ giấy để in</label>
+            <select id="sheetPaper">
+              <option value="A0">A0 (841 × 1189 mm)</option>
+              <option value="A1">A1 (594 × 841 mm)</option>
+              <option value="A2">A2 (420 × 594 mm)</option>
+              <option value="A3">A3 (297 × 420 mm)</option>
+              <option value="A4" selected>A4 (210 × 297 mm)</option>
+              <option value="A5">A5 (148 × 210 mm)</option>
+            </select>
+            <div style="font-size:12px;color:var(--text-secondary);margin-top:4px">Các mã giống hệt nhau sẽ được dàn đều trên khổ giấy đã chọn. Nếu không đủ 1 trang, sẽ tự chia thêm trang và nén thành .zip.</div>
+          </div>
         </div>
         <div class="dl-row">
           <button class="btn-dl" id="btnPng" onclick="downloadQR('png')" disabled>
@@ -465,6 +579,12 @@ let dotStyleVal = 'square';
 let frameStyle  = 'none';
 let frameColor  = '#000000';
 let generated = false;
+
+let batchMode   = false;
+let logoImage   = null;   // Image object, null = không có logo
+let logoShape   = 'circle';
+let prevEcLevel = 'M';
+let batchResults = [];    // [{canvas, name}] — dùng cho cả single (1 phần tử) lẫn batch
 
 /* ─── Field switcher ─────────────────────────── */
 function updateFields() {
@@ -503,6 +623,27 @@ function updateFields() {
       <div class="field"><label>Tổ chức / Công ty</label><input id="vcOrg" placeholder="Công ty ABC"></div>
       <div class="field"><label>Website</label><input id="vcWeb" placeholder="https://example.com"></div>`;
   }
+}
+
+/* ─── Mode switcher (Đơn / Hàng loạt) ────────── */
+function pickMode(el) {
+  document.querySelectorAll('#modeTabs .tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  batchMode = el.dataset.mode === 'batch';
+  document.getElementById('singleModeWrap').style.display = batchMode ? 'none' : 'block';
+  document.getElementById('batchModeWrap').style.display  = batchMode ? 'block' : 'none';
+
+  // Tuỳ chọn "in nhiều bản giống nhau lên khổ giấy" chỉ áp dụng cho chế độ Đơn
+  document.getElementById('sheetOptionsWrap').style.display = batchMode ? 'none' : 'block';
+  if (batchMode) {
+    document.getElementById('sheetQty').value = 1;
+    document.getElementById('sheetPaperWrap').style.display = 'none';
+  }
+}
+
+function onSheetQtyChange() {
+  const qty = parseInt(document.getElementById('sheetQty').value) || 1;
+  document.getElementById('sheetPaperWrap').style.display = qty > 1 ? 'block' : 'none';
 }
 
 function getData() {
@@ -587,84 +728,246 @@ function pickDot(el) {
 }
 
 /* ─── QR Generation (matrix-based, no pixel reading) ─── */
-function generateQR() {
-  const data = getData();
+
+// Vẽ 1 mã QR hoàn chỉnh (module + góc nhận dạng + khung + logo) vào 1 canvas cho trước.
+// Tách riêng để dùng chung cho cả chế độ Đơn và Hàng loạt.
+function renderQRToCanvas(canvas, data) {
   const qrSize = parseInt(document.getElementById('qrSize').value);
   const ec     = document.getElementById('ecLevel').value;
 
-  if (!data) { setMsg('Vui lòng nhập nội dung.', 'error'); return; }
-  setMsg('Đang tạo...', '');
+  const qr = qrcode(0, ec);
+  qr.addData(data);
+  qr.make();
 
-  try {
-    const qr = qrcode(0, ec);
-    qr.addData(data);
-    qr.make();
+  const n      = qr.getModuleCount();
+  const margin = 1;
+  const total  = n + margin * 2;
+  const cell   = qrSize / total;
 
-    const n      = qr.getModuleCount();
-    const margin = 1;
-    const total  = n + margin * 2;
-    const cell   = qrSize / total;
+  // When frame is active, expand canvas by framePad on each side
+  const framePad = frameStyle !== 'none' ? Math.round(qrSize * 0.08) : 0;
+  const canvasSize = qrSize + framePad * 2;
+  const offset     = framePad; // QR is shifted right+down by offset
 
-    // When frame is active, expand canvas by framePad on each side
-    const framePad = frameStyle !== 'none' ? Math.round(qrSize * 0.08) : 0;
-    const canvasSize = qrSize + framePad * 2;
-    const offset     = framePad; // QR is shifted right+down by offset
+  canvas.width  = canvasSize;
+  canvas.height = canvasSize;
+  const ctx = canvas.getContext('2d');
 
-    const canvas = document.getElementById('qrCanvas');
-    canvas.width  = canvasSize;
-    canvas.height = canvasSize;
-    const ctx = canvas.getContext('2d');
+  // Full background (covers frame area too)
+  ctx.fillStyle = lightColor;
+  ctx.fillRect(0, 0, canvasSize, canvasSize);
 
-    // Full background (covers frame area too)
-    ctx.fillStyle = lightColor;
-    ctx.fillRect(0, 0, canvasSize, canvasSize);
+  ctx.fillStyle = darkColor;
 
-    ctx.fillStyle = darkColor;
+  const isFinder = (r, c) =>
+    (r < 7 && c < 7) ||
+    (r < 7 && c >= n - 7) ||
+    (r >= n - 7 && c < 7);
 
-    const isFinder = (r, c) =>
-      (r < 7 && c < 7) ||
-      (r < 7 && c >= n - 7) ||
-      (r >= n - 7 && c < 7);
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (!qr.isDark(r, c)) continue;
+      if (isFinder(r, c))   continue;
 
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
-        if (!qr.isDark(r, c)) continue;
-        if (isFinder(r, c))   continue;
+      const x = offset + (c + margin) * cell;
+      const y = offset + (r + margin) * cell;
+      const s = cell;
 
-        const x = offset + (c + margin) * cell;
-        const y = offset + (r + margin) * cell;
-        const s = cell;
-
-        if (dotStyleVal === 'dots') {
-          ctx.beginPath();
-          ctx.arc(x + s / 2, y + s / 2, s * 0.44, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (dotStyleVal === 'rounded') {
-          fillRoundRect(ctx, x + 0.5, y + 0.5, s - 1, s - 1, s * 0.38);
-        } else {
-          ctx.fillRect(x, y, s, s);
-        }
+      if (dotStyleVal === 'dots') {
+        ctx.beginPath();
+        ctx.arc(x + s / 2, y + s / 2, s * 0.44, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (dotStyleVal === 'rounded') {
+        fillRoundRect(ctx, x + 0.5, y + 0.5, s - 1, s - 1, s * 0.38);
+      } else {
+        ctx.fillRect(x, y, s, s);
       }
     }
+  }
 
-    drawFinderPatterns(ctx, n, cell, margin, offset);
+  drawFinderPatterns(ctx, n, cell, margin, offset);
 
-    // Draw frame outside the QR area
-    if (frameStyle !== 'none') {
-      drawFrame(ctx, offset, qrSize, frameStyle, frameColor);
+  // Draw frame outside the QR area
+  if (frameStyle !== 'none') {
+    drawFrame(ctx, offset, qrSize, frameStyle, frameColor);
+  }
+
+  // Draw logo/icon at center — không đụng vào dữ liệu QR (nhờ EC level cao),
+  // chỉ vẽ đè hình ảnh lên trên các module ở giữa.
+  if (logoImage) {
+    drawLogo(ctx, offset, qrSize);
+  }
+
+  return canvas;
+}
+
+function drawLogo(ctx, offset, qrSize) {
+  const sizePct  = parseInt(document.getElementById('logoSize').value) / 100;
+  const logoSize = qrSize * sizePct;
+  const cx = offset + qrSize / 2;
+  const cy = offset + qrSize / 2;
+  const pad = logoSize * 0.18;          // đệm trắng quanh logo để tăng khả năng quét
+  const boxSize = logoSize + pad * 2;
+
+  // Lớp nền trắng (hoặc màu nền hiện tại) phía sau logo
+  ctx.save();
+  ctx.fillStyle = lightColor;
+  if (logoShape === 'circle') {
+    ctx.beginPath();
+    ctx.arc(cx, cy, boxSize / 2, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    roundRectPath(ctx, cx - boxSize / 2, cy - boxSize / 2, boxSize, boxSize, boxSize * 0.14);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Vẽ ảnh logo, cắt theo hình tròn hoặc vuông bo góc
+  ctx.save();
+  if (logoShape === 'circle') {
+    ctx.beginPath();
+    ctx.arc(cx, cy, logoSize / 2, 0, Math.PI * 2);
+  } else {
+    roundRectPath(ctx, cx - logoSize / 2, cy - logoSize / 2, logoSize, logoSize, logoSize * 0.14);
+  }
+  ctx.clip();
+  ctx.drawImage(logoImage, cx - logoSize / 2, cy - logoSize / 2, logoSize, logoSize);
+  ctx.restore();
+}
+
+function generateQR() {
+  const willBatch = batchMode;
+  showLoading(willBatch ? 'Đang tạo các mã QR...' : 'Đang tạo mã QR...');
+  // setTimeout(0) để trình duyệt kịp vẽ overlay loading trước khi xử lý (có thể nặng khi hàng loạt)
+  setTimeout(() => {
+    try {
+      doGenerateQR();
+    } finally {
+      hideLoading();
+    }
+  }, 20);
+}
+
+function doGenerateQR() {
+  if (batchMode) {
+    const lines = (document.getElementById('batchInput').value || '')
+      .split('\n').map(s => s.trim()).filter(Boolean);
+
+    if (!lines.length) { setMsg('Vui lòng nhập ít nhất 1 dòng nội dung.', 'error'); return; }
+    setMsg('Đang tạo ' + lines.length + ' mã QR...', '');
+
+    try {
+      batchResults = lines.map((line, i) => {
+        const c = document.createElement('canvas');
+        renderQRToCanvas(c, line);
+        return { canvas: c, name: 'qr-' + (i + 1) };
+      });
+    } catch (e) {
+      setMsg('Lỗi: ' + e.message, 'error');
+      return;
     }
 
+    // Hiện mã đầu tiên lên khung xem trước
+    const mainCanvas = document.getElementById('qrCanvas');
+    mainCanvas.width  = batchResults[0].canvas.width;
+    mainCanvas.height = batchResults[0].canvas.height;
+    mainCanvas.getContext('2d').drawImage(batchResults[0].canvas, 0, 0);
+
     document.getElementById('qrPlaceholder').style.display = 'none';
-    canvas.style.display  = 'block';
-    canvas.style.maxWidth = '220px';
+    mainCanvas.style.display  = 'block';
+    mainCanvas.style.maxWidth = '220px';
     document.getElementById('btnPng').disabled = false;
     document.getElementById('btnSvg').disabled = false;
     generated = true;
-    setMsg('✓ Tạo thành công!', 'success');
-    setTimeout(() => setMsg('', ''), 2000);
-  } catch (e) {
-    setMsg('Lỗi: ' + e.message, 'error');
+    setMsg(`✓ Đã tạo ${batchResults.length} mã QR (xem trước mã đầu tiên).`, 'success');
+  } else {
+    const data = getData();
+    if (!data) { setMsg('Vui lòng nhập nội dung.', 'error'); return; }
+    setMsg('Đang tạo...', '');
+
+    try {
+      const canvas = document.getElementById('qrCanvas');
+      renderQRToCanvas(canvas, data);
+      batchResults = [{ canvas, name: (document.getElementById('fileName')?.value.trim() || 'qr-studio') }];
+
+      document.getElementById('qrPlaceholder').style.display = 'none';
+      canvas.style.display  = 'block';
+      canvas.style.maxWidth = '220px';
+      document.getElementById('btnPng').disabled = false;
+      document.getElementById('btnSvg').disabled = false;
+      generated = true;
+      setMsg('✓ Tạo thành công!', 'success');
+      setTimeout(() => setMsg('', ''), 2000);
+    } catch (e) {
+      setMsg('Lỗi: ' + e.message, 'error');
+    }
   }
+}
+
+/* ─── Logo / Icon ở giữa QR ──────────────────── */
+function handleLogoUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  if (!file.type.startsWith('image/')) {
+    setLogoMsg('Vui lòng chọn một file ảnh.', 'error');
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = () => {
+      logoImage = img;
+
+      document.getElementById('logoPreview').src = ev.target.result;
+      document.getElementById('logoPreview').style.display = 'block';
+      document.getElementById('btnRemoveLogo').style.display = 'flex';
+      document.getElementById('logoOptsWrap').style.display = 'block';
+      document.getElementById('logoSizeWrap').style.display = 'block';
+
+      // Tự chuyển mức sửa lỗi sang "Tối đa" để mã vẫn quét được khi bị logo che ở giữa —
+      // KHÔNG làm thay đổi nội dung mã hoá, chỉ tăng khả năng phục hồi lỗi.
+      const ecSelect = document.getElementById('ecLevel');
+      if (ecSelect.value !== 'H') prevEcLevel = ecSelect.value;
+      ecSelect.value = 'H';
+      ecSelect.disabled = true;
+
+      setLogoMsg('Đã tự chuyển "Mức sửa lỗi" sang Tối đa để đảm bảo quét được khi có logo.', '');
+      if (generated) generateQR();
+    };
+    img.onerror = () => setLogoMsg('Không đọc được ảnh này, vui lòng thử ảnh khác.', 'error');
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function removeLogo() {
+  logoImage = null;
+  document.getElementById('logoInput').value = '';
+  document.getElementById('logoPreview').style.display = 'none';
+  document.getElementById('btnRemoveLogo').style.display = 'none';
+  document.getElementById('logoOptsWrap').style.display = 'none';
+  document.getElementById('logoSizeWrap').style.display = 'none';
+  setLogoMsg('', '');
+
+  const ecSelect = document.getElementById('ecLevel');
+  ecSelect.disabled = false;
+  ecSelect.value = prevEcLevel;
+
+  if (generated) generateQR();
+}
+
+function pickLogoShape(el) {
+  document.querySelectorAll('#logoShapeTabs .tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  logoShape = el.dataset.shape;
+  if (generated) generateQR();
+}
+
+function setLogoMsg(text, type) {
+  const el = document.getElementById('logoMsg');
+  el.textContent = text;
+  el.className = 'msg' + (type ? ' ' + type : '');
 }
 
 /* ─── Finder patterns ────────────────────────── */
@@ -771,7 +1074,7 @@ function drawCornerBrackets(ctx, x, y, w, h, arm, lw, color) {
 }
 
 /* ─── Helpers ────────────────────────────────── */
-function fillRoundRect(ctx, x, y, w, h, r) {
+function roundRectPath(ctx, x, y, w, h, r) {
   r = Math.min(Math.max(r, 0), w / 2, h / 2);
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -780,44 +1083,197 @@ function fillRoundRect(ctx, x, y, w, h, r) {
   ctx.lineTo(x + r, y + h);   ctx.quadraticCurveTo(x,     y + h, x,     y + h - r);
   ctx.lineTo(x, y + r);       ctx.quadraticCurveTo(x,     y,     x + r, y);
   ctx.closePath();
+}
+function fillRoundRect(ctx, x, y, w, h, r) {
+  roundRectPath(ctx, x, y, w, h, r);
   ctx.fill();
 }
 
-/* ─── Download ───────────────────────────────── */
-    function downloadQR(fmt) {
-      const canvas = document.getElementById('qrCanvas');
-      if (!generated) return;
+/* ─── Dàn nhiều mã giống nhau lên khổ giấy (A4/A5/A3) ─── */
+const PAPER_SIZES_MM = {
+  A0: [841, 1189],
+  A1: [594, 841],
+  A2: [420, 594],
+  A3: [297, 420],
+  A4: [210, 297],
+  A5: [148, 210],
+};
+const PRINT_DPI = 300;
 
-      let name = document.getElementById('fileName')?.value.trim() || 'qr-studio';
+function mmToPx(mm) {
+  return Math.round((mm / 25.4) * PRINT_DPI);
+}
 
-      // chống lỗi tên file (Windows/Mac/Linux)
-      name = name.replace(/[\\/:*?"<>|]/g, '-');
+// Trả về mảng canvas, mỗi canvas là 1 trang giấy chứa các bản sao của `sourceCanvas`
+// dàn đều theo lưới, tự tách sang trang tiếp theo nếu 1 trang không chứa đủ số lượng yêu cầu.
+function buildQrPages(sourceCanvas, paperSize, qty) {
+  const [wMm, hMm] = PAPER_SIZES_MM[paperSize] || PAPER_SIZES_MM.A4;
+  const pageW = mmToPx(wMm);
+  const pageH = mmToPx(hMm);
+  const margin = mmToPx(10);
+  const gap    = mmToPx(5);
+  const usableW = pageW - margin * 2;
+  const usableH = pageH - margin * 2;
 
-      if (fmt === 'png') {
-        const a = document.createElement('a');
-        a.download = `${name}.png`;
-        a.href = canvas.toDataURL('image/png');
-        a.click();
-      } else {
-        const w = canvas.width, h = canvas.height;
+  const maxCell = mmToPx(70); // kích thước ô tối đa ~7cm để mã vẫn dễ quét
+  const minCell = mmToPx(20);
+  let cell = maxCell;
+  let cols = Math.max(1, Math.floor((usableW + gap) / (cell + gap)));
+  let rows = Math.max(1, Math.floor((usableH + gap) / (cell + gap)));
 
-        const svg = `
-          <svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
-            <image href="${canvas.toDataURL('image/png')}" width="${w}" height="${h}"/>
-          </svg>
-        `;
+  // Nếu 1 trang chứa được nhiều hơn mức cần, thu nhỏ lưới lại cho gọn khi số lượng ít
+  while (cols * rows > qty && cell < maxCell && cols > 1) {
+    cols -= 1;
+  }
+  if (cell < minCell) cell = minCell;
 
-        const a = document.createElement('a');
-        a.download = `${name}.svg`;
-        a.href = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-        a.click();
-      }
+  const perPage = Math.max(1, cols * rows);
+  const pages = [];
+  let remaining = qty;
+
+  while (remaining > 0) {
+    const onThisPage = Math.min(perPage, remaining);
+    const sheet = document.createElement('canvas');
+    sheet.width = pageW;
+    sheet.height = pageH;
+    const ctx = sheet.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, pageW, pageH);
+
+    for (let i = 0; i < onThisPage; i++) {
+      const r = Math.floor(i / cols);
+      const c = i % cols;
+      const x = margin + c * (cell + gap);
+      const y = margin + r * (cell + gap);
+      ctx.drawImage(sourceCanvas, x, y, cell, cell);
     }
+
+    pages.push(sheet);
+    remaining -= onThisPage;
+  }
+
+  return pages;
+}
+
+/* ─── Download ───────────────────────────────── */
+// 1 mã -> tải file .png/.svg trực tiếp.
+// Nhiều mã (chế độ Hàng loạt) -> tự động nén tất cả vào 1 file .zip.
+async function downloadQR(fmt) {
+  if (!generated || !batchResults.length) return;
+
+  showLoading('Đang chuẩn bị file để tải...');
+  try {
+    let baseName = document.getElementById('fileName')?.value.trim() || 'qr-studio';
+    baseName = baseName.replace(/[\\/:*?"<>|]/g, '-'); // chống lỗi tên file (Windows/Mac/Linux)
+
+    // Chế độ Hàng loạt (nhiều mã KHÁC nhau) -> giữ nguyên logic zip cũ
+    if (batchResults.length > 1) {
+      showLoading('Đang nén ' + batchResults.length + ' file...');
+      try {
+        const zip = new JSZip();
+        batchResults.forEach((item, i) => {
+          const name = `${baseName}-${i + 1}`;
+          if (fmt === 'png') {
+            const base64 = item.canvas.toDataURL('image/png').split(',')[1];
+            zip.file(`${name}.png`, base64, { base64: true });
+          } else {
+            zip.file(`${name}.svg`, buildSvgString(item.canvas));
+          }
+        });
+        const blob = await zip.generateAsync({ type: 'blob' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.download = `${baseName}.zip`;
+        a.href = url;
+        a.click();
+        URL.revokeObjectURL(url);
+        setMsg(`✓ Đã tải ${batchResults.length} mã QR (file .zip)`, 'success');
+        setTimeout(() => setMsg('', ''), 2500);
+      } catch (e) {
+        setMsg('Lỗi khi nén file: ' + e.message, 'error');
+      }
+      return;
+    }
+
+    // Chế độ Đơn: kiểm tra số lượng bản in giống nhau
+    const qty = batchMode ? 1 : (parseInt(document.getElementById('sheetQty')?.value) || 1);
+
+    if (qty <= 1) {
+      downloadSingleCanvas(batchResults[0].canvas, baseName, fmt);
+      return;
+    }
+
+    // qty > 1 -> dàn nhiều bản giống nhau lên khổ giấy đã chọn
+    const paperSize = document.getElementById('sheetPaper')?.value || 'A4';
+    showLoading(`Đang dàn ${qty} mã lên khổ ${paperSize}...`);
+    try {
+      const pages = buildQrPages(batchResults[0].canvas, paperSize, qty);
+
+      if (pages.length === 1) {
+        downloadSingleCanvas(pages[0], `${baseName}-${paperSize}`, fmt);
+      } else {
+        showLoading(`Đang nén ${pages.length} trang thành .zip...`);
+        const zip = new JSZip();
+        pages.forEach((pageCanvas, i) => {
+          const name = `${baseName}-${paperSize}-trang${i + 1}`;
+          if (fmt === 'png') {
+            const base64 = pageCanvas.toDataURL('image/png').split(',')[1];
+            zip.file(`${name}.png`, base64, { base64: true });
+          } else {
+            zip.file(`${name}.svg`, buildSvgString(pageCanvas));
+          }
+        });
+        const blob = await zip.generateAsync({ type: 'blob' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.download = `${baseName}-${paperSize}.zip`;
+        a.href = url;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      setMsg(`✓ Đã dàn ${qty} mã trên khổ ${paperSize} (${pages.length} trang)`, 'success');
+      setTimeout(() => setMsg('', ''), 2500);
+    } catch (e) {
+      setMsg('Lỗi khi tạo khổ in: ' + e.message, 'error');
+    }
+  } finally {
+    hideLoading();
+  }
+}
+
+function downloadSingleCanvas(canvas, name, fmt) {
+  if (fmt === 'png') {
+    const a = document.createElement('a');
+    a.download = `${name}.png`;
+    a.href = canvas.toDataURL('image/png');
+    a.click();
+  } else {
+    const a = document.createElement('a');
+    a.download = `${name}.svg`;
+    a.href = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(buildSvgString(canvas));
+    a.click();
+  }
+}
+
+function buildSvgString(canvas) {
+  const w = canvas.width, h = canvas.height;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><image href="${canvas.toDataURL('image/png')}" width="${w}" height="${h}"/></svg>`;
+}
 
 function setMsg(text, type) {
   const el = document.getElementById('msg');
   el.textContent = text;
   el.className = 'msg' + (type ? ' ' + type : '');
+}
+
+/* ─── Loading overlay ─────────────────────────── */
+function showLoading(text) {
+  document.getElementById('loadingText').textContent = text || 'Đang xử lý...';
+  document.getElementById('loadingOverlay').classList.add('visible');
+}
+function hideLoading() {
+  document.getElementById('loadingOverlay').classList.remove('visible');
 }
 </script>
 </body>
