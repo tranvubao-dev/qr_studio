@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QR Studio — Tạo mã QR đẹp</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg-primary: #ffffff;
+    --bg-secondary: #f5f4f0;
+    --bg-tertiary: #eeece6;
+    --text-primary: #1a1a18;
+    --text-secondary: #6b6b67;
+    --border-light: rgba(0,0,0,0.1);
+    --border-mid: rgba(0,0,0,0.18);
+    --border-strong: rgba(0,0,0,0.3);
+    --radius-md: 8px;
+    --radius-lg: 14px;
+    --font-sans: 'DM Sans', sans-serif;
+    --font-mono: 'Space Mono', monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg-primary: #1e1e1c;
+      --bg-secondary: #272724;
+      --bg-tertiary: #161614;
+      --text-primary: #f0ede6;
+      --text-secondary: #9a9990;
+      --border-light: rgba(255,255,255,0.08);
+      --border-mid: rgba(255,255,255,0.13);
+      --border-strong: rgba(255,255,255,0.22);
+    }
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    min-height: 100vh;
+    padding: 2rem 1rem;
+  }
+
+  .container { max-width: 900px; margin: 0 auto; }
+
+  header { text-align: center; margin-bottom: 2.5rem; }
+  header h1 {
+    font-family: var(--font-mono);
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    letter-spacing: -1px;
+  }
+  header p { color: var(--text-secondary); font-size: 15px; margin-top: 6px; }
+
+  .layout { display: grid; grid-template-columns: 1fr 300px; gap: 1.25rem; align-items: start; }
+
+  .card {
+    background: var(--bg-primary);
+    border: 0.5px solid var(--border-light);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    margin-bottom: 1rem;
+  }
+  .card:last-child { margin-bottom: 0; }
+
+  .card-title {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    margin-bottom: 1rem;
+  }
+
+  .field { margin-bottom: 1rem; }
+  .field:last-child { margin-bottom: 0; }
+  .field label {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 6px;
+  }
+  .field input,
+  .field select,
+  .field textarea {
+    width: 100%;
+    border: 0.5px solid var(--border-mid);
+    border-radius: var(--radius-md);
+    padding: 9px 12px;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    color: var(--text-primary);
+    background: var(--bg-primary);
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+  .field select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23888' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    padding-right: 32px;
+  }
+  .field input:focus,
+  .field select:focus,
+  .field textarea:focus {
+    border-color: var(--border-strong);
+    box-shadow: 0 0 0 3px rgba(0,0,0,0.06);
+  }
+  .field textarea { resize: vertical; min-height: 72px; }
+
+  /* Color chips */
+  .color-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip {
+    width: 28px; height: 28px;
+    border-radius: 6px;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: transform 0.12s, border-color 0.12s;
+    flex-shrink: 0;
+  }
+  .chip:hover { transform: scale(1.1); }
+  .chip.active { border-color: var(--text-primary); transform: scale(1.1); }
+  input[type="color"] {
+    width: 36px; height: 36px;
+    border: 0.5px solid var(--border-mid);
+    border-radius: 6px;
+    padding: 2px;
+    cursor: pointer;
+    background: none;
+    flex-shrink: 0;
+  }
+
+  /* Corner style picker */
+  .corner-grid { display: flex; gap: 8px; flex-wrap: wrap; }
+  .corner-btn {
+    width: 50px; height: 50px;
+    border-radius: var(--radius-md);
+    border: 0.5px solid var(--border-mid);
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--bg-primary);
+    transition: border 0.12s;
+    color: var(--text-primary);
+  }
+  .corner-btn:hover { border-color: var(--border-strong); }
+  .corner-btn.active { border: 1.5px solid var(--text-primary); background: var(--bg-secondary); }
+  .corner-btn svg { width: 30px; height: 30px; }
+
+  /* Dot style tabs */
+  .tabs { display: flex; gap: 6px; }
+  .tab {
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 13px;
+    cursor: pointer;
+    border: 0.5px solid var(--border-mid);
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    transition: all 0.15s;
+  }
+  .tab:hover { border-color: var(--border-strong); color: var(--text-primary); }
+  .tab.active {
+    background: var(--text-primary);
+    color: var(--bg-primary);
+    border-color: transparent;
+  }
+
+  /* Range slider */
+  .range-row { display: flex; align-items: center; gap: 10px; }
+  .range-row input[type="range"] {
+    flex: 1;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 4px;
+    background: var(--border-mid);
+    border-radius: 2px;
+    outline: none;
+    border: none;
+    padding: 0;
+    box-shadow: none;
+  }
+  .range-row input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--text-primary);
+    cursor: pointer;
+    border: none;
+  }
+  .range-val { font-size: 13px; color: var(--text-secondary); min-width: 44px; text-align: right; }
+
+  /* Preview side */
+  .preview-card {
+    position: sticky;
+    top: 1.5rem;
+    background: var(--bg-primary);
+    border: 0.5px solid var(--border-light);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+  }
+  .qr-wrap {
+    width: 220px; height: 220px;
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .qr-placeholder {
+    width: 220px; height: 220px;
+    border-radius: 12px;
+    border: 2px dashed var(--border-mid);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 10px;
+    color: var(--text-secondary);
+  }
+  .qr-placeholder i { font-size: 44px; }
+  .qr-placeholder span { font-size: 13px; }
+  #qrCanvas { display: none; border-radius: 12px; max-width: 220px; }
+
+  .btn-generate {
+    width: 100%;
+    padding: 13px;
+    border-radius: var(--radius-md);
+    background: var(--text-primary);
+    color: var(--bg-primary);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    border: none;
+    letter-spacing: -0.3px;
+    transition: opacity 0.15s, transform 0.1s;
+  }
+  .btn-generate:hover { opacity: 0.85; }
+  .btn-generate:active { transform: scale(0.98); }
+  .dl-row { display: flex; gap: 8px; width: 100%; }
+  .btn-dl {
+    flex: 1;
+    padding: 9px 12px;
+    border-radius: var(--radius-md);
+    border: 0.5px solid var(--border-mid);
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .btn-dl:hover { background: var(--bg-secondary); color: var(--text-primary); border-color: var(--border-strong); }
+  .btn-dl:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .msg { font-size: 12px; color: var(--text-secondary); text-align: center; min-height: 16px; }
+  .msg.error { color: #c0392b; }
+  .msg.success { color: #0f6e56; }
+
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    border: 0.5px solid var(--border-light);
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+
+  @media (max-width: 680px) {
+    .layout { grid-template-columns: 1fr; }
+    .preview-card { position: static; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <h1>QR Studio</h1>
+    <p>Tạo mã QR đẹp — tùy chỉnh màu sắc, kiểu dáng, tải về miễn phí</p>
+  </header>
+
+  <div class="layout">
+
+    <!-- LEFT: Controls -->
+    <div>
+
+      <!-- Content Type -->
+      <div class="card">
+        <div class="card-title">Nội dung</div>
+        <div class="field">
+          <label>Loại</label>
+          <select id="qrType" onchange="updateFields()">
+            <option value="url">🔗 Website / URL</option>
+            <option value="text">📝 Văn bản tự do</option>
+            <option value="json">🗂 Dữ liệu JSON</option>
+            <option value="email">📧 Email</option>
+            <option value="phone">📞 Số điện thoại</option>
+            <option value="wifi">📶 WiFi</option>
+            <option value="vcard">👤 Danh thiếp (vCard)</option>
+          </select>
+        </div>
+        <div id="mainFieldWrap" class="field">
+          <label id="mainLabel">URL</label>
+          <input type="text" id="mainInput" placeholder="https://example.com">
+        </div>
+        <div id="extraFields"></div>
+        <div class="field">
+          <label>Mức sửa lỗi</label>
+          <select id="ecLevel">
+            <option value="L">Thấp — 7%</option>
+            <option value="M" selected>Trung bình — 15% (khuyến nghị)</option>
+            <option value="Q">Cao — 25%</option>
+            <option value="H">Tối đa — 30% (dùng khi có logo)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Colors -->
+      <div class="card">
+        <div class="card-title">Màu sắc</div>
+        <div class="field">
+          <label>Màu mã QR</label>
+          <div class="color-row">
+            <div class="chips" id="darkChips">
+              <div class="chip active" style="background:#000000" data-c="#000000" onclick="pickColor('dark',this)"></div>
+              <div class="chip" style="background:#1a1a2e" data-c="#1a1a2e" onclick="pickColor('dark',this)"></div>
+              <div class="chip" style="background:#0f3460" data-c="#0f3460" onclick="pickColor('dark',this)"></div>
+              <div class="chip" style="background:#533483" data-c="#533483" onclick="pickColor('dark',this)"></div>
+              <div class="chip" style="background:#0f6e56" data-c="#0f6e56" onclick="pickColor('dark',this)"></div>
+              <div class="chip" style="background:#8B1a1a" data-c="#8B1a1a" onclick="pickColor('dark',this)"></div>
+              <div class="chip" style="background:#b5520a" data-c="#b5520a" onclick="pickColor('dark',this)"></div>
+            </div>
+            <input type="color" id="darkCustom" value="#000000" title="Màu tùy ý" oninput="customColor('dark',this.value)">
+          </div>
+        </div>
+        <div class="field">
+          <label>Màu nền</label>
+          <div class="color-row">
+            <div class="chips" id="lightChips">
+              <div class="chip active" style="background:#ffffff;border:1px solid #ccc" data-c="#ffffff" onclick="pickColor('light',this)"></div>
+              <div class="chip" style="background:#fffbf0" data-c="#fffbf0" onclick="pickColor('light',this)"></div>
+              <div class="chip" style="background:#e8f4f8" data-c="#e8f4f8" onclick="pickColor('light',this)"></div>
+              <div class="chip" style="background:#f0e6ff" data-c="#f0e6ff" onclick="pickColor('light',this)"></div>
+              <div class="chip" style="background:#e2f5ee" data-c="#e2f5ee" onclick="pickColor('light',this)"></div>
+              <div class="chip" style="background:#fff0e6" data-c="#fff0e6" onclick="pickColor('light',this)"></div>
+              <div class="chip" style="background:#1e1e2e" data-c="#1e1e2e" onclick="pickColor('light',this)"></div>
+            </div>
+            <input type="color" id="lightCustom" value="#ffffff" title="Màu tùy ý" oninput="customColor('light',this.value)">
+          </div>
+        </div>
+      </div>
+
+      <!-- Style -->
+      <div class="card">
+        <div class="card-title">Kiểu dáng</div>
+        <div class="field">
+          <label>Góc nhận dạng <span class="badge">finder</span></label>
+          <div class="corner-grid" id="cornerGrid">
+            <button class="corner-btn active" data-corner="square" onclick="pickCorner(this)" title="Vuông">
+              <svg viewBox="0 0 30 30"><rect x="2" y="2" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3"/><rect x="9" y="9" width="12" height="12" fill="currentColor"/></svg>
+            </button>
+            <button class="corner-btn" data-corner="rounded" onclick="pickCorner(this)" title="Bo tròn">
+              <svg viewBox="0 0 30 30"><rect x="2" y="2" width="26" height="26" rx="7" fill="none" stroke="currentColor" stroke-width="3"/><rect x="9" y="9" width="12" height="12" rx="4" fill="currentColor"/></svg>
+            </button>
+            <button class="corner-btn" data-corner="dot" onclick="pickCorner(this)" title="Tròn">
+              <svg viewBox="0 0 30 30"><rect x="2" y="2" width="26" height="26" rx="13" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="15" cy="15" r="6" fill="currentColor"/></svg>
+            </button>
+            <button class="corner-btn" data-corner="leaf" onclick="pickCorner(this)" title="Lá">
+              <svg viewBox="0 0 30 30"><rect x="2" y="2" width="26" height="26" rx="3" ry="13" fill="none" stroke="currentColor" stroke-width="3"/><rect x="9" y="9" width="12" height="12" rx="2" ry="6" fill="currentColor"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Kiểu dot</label>
+          <div class="tabs" id="dotTabs">
+            <button class="tab active" data-dot="square" onclick="pickDot(this)">Vuông</button>
+            <button class="tab" data-dot="rounded" onclick="pickDot(this)">Bo góc</button>
+            <button class="tab" data-dot="dots" onclick="pickDot(this)">Chấm tròn</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Khung viền ngoài</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <div class="tabs" id="frameTabs">
+              <button class="tab active" data-frame="none" onclick="pickFrame(this)">Không có</button>
+              <button class="tab" data-frame="dashed" onclick="pickFrame(this)">Nét đứt</button>
+              <button class="tab" data-frame="solid" onclick="pickFrame(this)">Liền nét</button>
+              <button class="tab" data-frame="double" onclick="pickFrame(this)">Đôi</button>
+            </div>
+          </div>
+          <div id="frameColorRow" style="display:none;margin-top:10px;align-items:center;gap:8px;flex-wrap:wrap">
+            <span style="font-size:12px;color:var(--text-secondary)">Màu khung:</span>
+            <div class="chips" id="frameChips">
+              <div class="chip active" style="background:#000000" data-c="#000000" onclick="pickFrameColor(this)"></div>
+              <div class="chip" style="background:#1a1a2e" data-c="#1a1a2e" onclick="pickFrameColor(this)"></div>
+              <div class="chip" style="background:#0f3460" data-c="#0f3460" onclick="pickFrameColor(this)"></div>
+              <div class="chip" style="background:#533483" data-c="#533483" onclick="pickFrameColor(this)"></div>
+              <div class="chip" style="background:#0f6e56" data-c="#0f6e56" onclick="pickFrameColor(this)"></div>
+              <div class="chip" style="background:#8B1a1a" data-c="#8B1a1a" onclick="pickFrameColor(this)"></div>
+            </div>
+            <input type="color" id="frameColorCustom" value="#000000" title="Màu khung tùy ý" oninput="frameColor=this.value;document.querySelectorAll('#frameChips .chip').forEach(c=>c.classList.remove('active'));if(generated)generateQR()">
+          </div>
+        </div>
+          <div class="range-row">
+            <input type="range" min="150" max="500" value="300" step="10" id="qrSize"
+              oninput="document.getElementById('sizeVal').textContent=this.value+'px';if(generated)generateQR()">
+            <span class="range-val" id="sizeVal">300px</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Preview -->
+    <div>
+      <div class="preview-card">
+        <canvas id="qrCanvas"></canvas>
+        <div class="qr-placeholder" id="qrPlaceholder">
+          <i class="ti ti-qrcode"></i>
+          <span>QR hiển thị ở đây</span>
+        </div>
+        <button class="btn-generate" onclick="generateQR()">[ TẠO MÃ QR ]</button>
+        <div class="field">
+          <label>Tên file khi tải</label>
+          <input type="text" id="fileName" value="qr-studio" placeholder="Nhập tên file...">
+        </div>
+        <div class="dl-row">
+          <button class="btn-dl" id="btnPng" onclick="downloadQR('png')" disabled>
+            <i class="ti ti-download"></i> PNG
+          </button>
+          <button class="btn-dl" id="btnSvg" onclick="downloadQR('svg')" disabled>
+            <i class="ti ti-file"></i> SVG
+          </button>
+        </div>
+        <div class="msg" id="msg"></div>
+      </div>
+    </div>
+
+  </div><!-- /.layout -->
+</div><!-- /.container -->
+
+<script>
+let darkColor = '#000000';
+let lightColor = '#ffffff';
+let cornerStyle = 'square';
+let dotStyleVal = 'square';
+let frameStyle  = 'none';
+let frameColor  = '#000000';
+let generated = false;
+
+/* ─── Field switcher ─────────────────────────── */
+function updateFields() {
+  const t = document.getElementById('qrType').value;
+  const mw = document.getElementById('mainFieldWrap');
+  const lbl = document.getElementById('mainLabel');
+  const inp = document.getElementById('mainInput');
+  const ex = document.getElementById('extraFields');
+  ex.innerHTML = '';
+  mw.style.display = 'block';
+  if (t === 'url')        { lbl.textContent = 'URL'; inp.placeholder = 'https://example.com'; inp.type = 'url'; }
+  else if (t === 'text')  { lbl.textContent = 'Nội dung'; inp.placeholder = 'Nhập văn bản...'; inp.type = 'text'; }
+  else if (t === 'json') {
+    mw.style.display = 'none';
+    ex.innerHTML = `
+      <div class="field">
+        <label>Dữ liệu JSON</label>
+        <textarea id="jsonInput" style="min-height:120px;font-family:monospace;font-size:13px" placeholder='{"name":"Nguyen Van A","phone":"+84901234567","url":"https://example.com"}'></textarea>
+        <div id="jsonErr" style="font-size:12px;color:#c0392b;margin-top:4px;min-height:16px"></div>
+      </div>`;
+  }
+  else if (t === 'email') { lbl.textContent = 'Địa chỉ Email'; inp.placeholder = 'ten@email.com'; inp.type = 'email'; }
+  else if (t === 'phone') { lbl.textContent = 'Số điện thoại'; inp.placeholder = '+84901234567'; inp.type = 'tel'; }
+  else if (t === 'wifi') {
+    mw.style.display = 'none';
+    ex.innerHTML = `
+      <div class="field"><label>Tên WiFi (SSID)</label><input id="wSSID" placeholder="TenMangWifi"></div>
+      <div class="field"><label>Mật khẩu</label><input id="wPass" type="password" placeholder="Mật khẩu WiFi"></div>
+      <div class="field"><label>Mã hóa</label><select id="wEnc"><option>WPA</option><option>WEP</option><option value="nopass">Không có</option></select></div>`;
+  } else if (t === 'vcard') {
+    mw.style.display = 'none';
+    ex.innerHTML = `
+      <div class="field"><label>Họ tên</label><input id="vcName" placeholder="Nguyễn Văn A"></div>
+      <div class="field"><label>Số điện thoại</label><input id="vcPhone" type="tel" placeholder="+84901234567"></div>
+      <div class="field"><label>Email</label><input id="vcEmail" type="email" placeholder="ten@email.com"></div>
+      <div class="field"><label>Tổ chức / Công ty</label><input id="vcOrg" placeholder="Công ty ABC"></div>
+      <div class="field"><label>Website</label><input id="vcWeb" placeholder="https://example.com"></div>`;
+  }
+}
+
+function getData() {
+  const t = document.getElementById('qrType').value;
+  if (t === 'url' || t === 'text') return document.getElementById('mainInput').value.trim() || 'https://example.com';
+  if (t === 'json') {
+    const raw = document.getElementById('jsonInput')?.value.trim() || '{}';
+    const errEl = document.getElementById('jsonErr');
+    try {
+      const parsed = JSON.parse(raw);
+      if (errEl) errEl.textContent = '';
+      return JSON.stringify(parsed);
+    } catch(e) {
+      if (errEl) errEl.textContent = 'JSON không hợp lệ: ' + e.message;
+      return raw;
+    }
+  }
+  if (t === 'email') return 'mailto:' + document.getElementById('mainInput').value.trim();
+  if (t === 'phone') return 'tel:' + document.getElementById('mainInput').value.trim();
+  if (t === 'wifi') {
+    const s = document.getElementById('wSSID')?.value || '';
+    const p = document.getElementById('wPass')?.value || '';
+    const e = document.getElementById('wEnc')?.value || 'WPA';
+    return `WIFI:T:${e};S:${s};P:${p};;`;
+  }
+  if (t === 'vcard') {
+    const n  = document.getElementById('vcName')?.value  || '';
+    const ph = document.getElementById('vcPhone')?.value || '';
+    const em = document.getElementById('vcEmail')?.value || '';
+    const org= document.getElementById('vcOrg')?.value   || '';
+    const web= document.getElementById('vcWeb')?.value   || '';
+    return `BEGIN:VCARD\nVERSION:3.0\nFN:${n}\nTEL:${ph}\nEMAIL:${em}\nORG:${org}\nURL:${web}\nEND:VCARD`;
+  }
+  return 'https://example.com';
+}
+
+/* ─── Color pickers ──────────────────────────── */
+function pickColor(type, el) {
+  const grp = type === 'dark' ? 'darkChips' : 'lightChips';
+  document.querySelectorAll('#' + grp + ' .chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  const val = el.dataset.c;
+  if (type === 'dark')  { darkColor  = val; document.getElementById('darkCustom').value  = val; }
+  else                  { lightColor = val; document.getElementById('lightCustom').value = val; }
+  if (generated) generateQR();
+}
+function customColor(type, val) {
+  if (type === 'dark') { darkColor  = val; document.querySelectorAll('#darkChips .chip').forEach(c => c.classList.remove('active')); }
+  else                 { lightColor = val; document.querySelectorAll('#lightChips .chip').forEach(c => c.classList.remove('active')); }
+  if (generated) generateQR();
+}
+
+/* ─── Frame pickers ──────────────────────────── */
+function pickFrame(el) {
+  document.querySelectorAll('#frameTabs .tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  frameStyle = el.dataset.frame;
+  const row = document.getElementById('frameColorRow');
+  row.style.display = frameStyle === 'none' ? 'none' : 'flex';
+  if (generated) generateQR();
+}
+function pickFrameColor(el) {
+  document.querySelectorAll('#frameChips .chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  frameColor = el.dataset.c;
+  document.getElementById('frameColorCustom').value = frameColor;
+  if (generated) generateQR();
+}
+
+/* ─── Style pickers ──────────────────────────── */
+function pickCorner(el) {
+  document.querySelectorAll('#cornerGrid .corner-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  cornerStyle = el.dataset.corner;
+  if (generated) generateQR();
+}
+function pickDot(el) {
+  document.querySelectorAll('#dotTabs .tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  dotStyleVal = el.dataset.dot;
+  if (generated) generateQR();
+}
+
+/* ─── QR Generation (matrix-based, no pixel reading) ─── */
+function generateQR() {
+  const data = getData();
+  const qrSize = parseInt(document.getElementById('qrSize').value);
+  const ec     = document.getElementById('ecLevel').value;
+
+  if (!data) { setMsg('Vui lòng nhập nội dung.', 'error'); return; }
+  setMsg('Đang tạo...', '');
+
+  try {
+    const qr = qrcode(0, ec);
+    qr.addData(data);
+    qr.make();
+
+    const n      = qr.getModuleCount();
+    const margin = 1;
+    const total  = n + margin * 2;
+    const cell   = qrSize / total;
+
+    // When frame is active, expand canvas by framePad on each side
+    const framePad = frameStyle !== 'none' ? Math.round(qrSize * 0.08) : 0;
+    const canvasSize = qrSize + framePad * 2;
+    const offset     = framePad; // QR is shifted right+down by offset
+
+    const canvas = document.getElementById('qrCanvas');
+    canvas.width  = canvasSize;
+    canvas.height = canvasSize;
+    const ctx = canvas.getContext('2d');
+
+    // Full background (covers frame area too)
+    ctx.fillStyle = lightColor;
+    ctx.fillRect(0, 0, canvasSize, canvasSize);
+
+    ctx.fillStyle = darkColor;
+
+    const isFinder = (r, c) =>
+      (r < 7 && c < 7) ||
+      (r < 7 && c >= n - 7) ||
+      (r >= n - 7 && c < 7);
+
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (!qr.isDark(r, c)) continue;
+        if (isFinder(r, c))   continue;
+
+        const x = offset + (c + margin) * cell;
+        const y = offset + (r + margin) * cell;
+        const s = cell;
+
+        if (dotStyleVal === 'dots') {
+          ctx.beginPath();
+          ctx.arc(x + s / 2, y + s / 2, s * 0.44, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (dotStyleVal === 'rounded') {
+          fillRoundRect(ctx, x + 0.5, y + 0.5, s - 1, s - 1, s * 0.38);
+        } else {
+          ctx.fillRect(x, y, s, s);
+        }
+      }
+    }
+
+    drawFinderPatterns(ctx, n, cell, margin, offset);
+
+    // Draw frame outside the QR area
+    if (frameStyle !== 'none') {
+      drawFrame(ctx, offset, qrSize, frameStyle, frameColor);
+    }
+
+    document.getElementById('qrPlaceholder').style.display = 'none';
+    canvas.style.display  = 'block';
+    canvas.style.maxWidth = '220px';
+    document.getElementById('btnPng').disabled = false;
+    document.getElementById('btnSvg').disabled = false;
+    generated = true;
+    setMsg('✓ Tạo thành công!', 'success');
+    setTimeout(() => setMsg('', ''), 2000);
+  } catch (e) {
+    setMsg('Lỗi: ' + e.message, 'error');
+  }
+}
+
+/* ─── Finder patterns ────────────────────────── */
+function drawFinderPatterns(ctx, n, cell, margin, offset) {
+  offset = offset || 0;
+  const positions = [[0, 0], [0, n - 7], [n - 7, 0]];
+  positions.forEach(([row, col]) => {
+    const x = offset + (col + margin) * cell;
+    const y = offset + (row + margin) * cell;
+    const s = cell;
+
+    // Clear area
+    ctx.fillStyle = lightColor;
+    ctx.fillRect(x, y, 7 * s, 7 * s);
+
+    // Outer ring
+    ctx.fillStyle = darkColor;
+    const r1 = cornerStyle === 'square'  ? 0
+              : cornerStyle === 'rounded' ? s * 0.8
+              : cornerStyle === 'dot'     ? s * 1.4
+              :                             s * 0.45; // leaf
+    fillRoundRect(ctx, x, y, 7 * s, 7 * s, r1);
+
+    // White spacer
+    ctx.fillStyle = lightColor;
+    const r1i = r1 * 0.65;
+    fillRoundRect(ctx, x + s, y + s, 5 * s, 5 * s, r1i);
+
+    // Inner square
+    ctx.fillStyle = darkColor;
+    const r2 = cornerStyle === 'dot'     ? s * 0.9
+              : cornerStyle === 'rounded' ? s * 0.5
+              : cornerStyle === 'leaf'    ? s * 0.4
+              :                             0;
+    fillRoundRect(ctx, x + 2 * s, y + 2 * s, 3 * s, 3 * s, r2);
+  });
+}
+
+/* ─── Outer decorative frame ─────────────────── */
+// offset = framePad (pixels before QR starts), qrSize = size of QR area only
+function drawFrame(ctx, offset, qrSize, style, color) {
+  const gap  = Math.round(offset * 0.3);   // small breathing gap between QR edge and frame line
+  const x    = offset - gap;
+  const y    = offset - gap;
+  const w    = qrSize + gap * 2;
+  const h    = qrSize + gap * 2;
+  const lw   = Math.max(2, Math.round(qrSize * 0.012));
+  const arm  = Math.round(qrSize * 0.13);  // L-bracket arm length
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth   = lw;
+  ctx.lineCap     = 'square';
+
+  if (style === 'dashed') {
+    const dash = Math.round(qrSize * 0.033);
+    ctx.setLineDash([dash, dash * 0.65]);
+    ctx.lineJoin = 'miter';
+    ctx.strokeRect(x, y, w, h);
+    ctx.setLineDash([]);
+    drawCornerBrackets(ctx, x, y, w, h, arm, lw * 2, color);
+  } else if (style === 'solid') {
+    ctx.setLineDash([]);
+    ctx.lineJoin = 'round';
+    ctx.strokeRect(x, y, w, h);
+    drawCornerBrackets(ctx, x, y, w, h, arm, lw * 2.2, color);
+  } else if (style === 'double') {
+    ctx.setLineDash([]);
+    ctx.lineJoin = 'miter';
+    ctx.strokeRect(x, y, w, h);
+    const gap2 = lw * 2.5;
+    ctx.lineWidth = Math.max(1.5, lw * 0.7);
+    ctx.strokeRect(x - gap2, y - gap2, w + gap2 * 2, h + gap2 * 2);
+    ctx.lineWidth = lw;
+    drawCornerBrackets(ctx, x, y, w, h, arm, lw * 2, color);
+  }
+}
+
+function drawCornerBrackets(ctx, x, y, w, h, arm, lw, color) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth   = lw;
+  ctx.lineJoin    = 'round';
+  ctx.lineCap     = 'round';
+  ctx.setLineDash([]);
+
+  // Each corner: two lines forming an L
+  const corners = [
+    // top-left
+    [[x, y + arm], [x, y], [x + arm, y]],
+    // top-right
+    [[x + w - arm, y], [x + w, y], [x + w, y + arm]],
+    // bottom-left
+    [[x, y + h - arm], [x, y + h], [x + arm, y + h]],
+    // bottom-right
+    [[x + w - arm, y + h], [x + w, y + h], [x + w, y + h - arm]],
+  ];
+
+  corners.forEach(pts => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    ctx.lineTo(pts[1][0], pts[1][1]);
+    ctx.lineTo(pts[2][0], pts[2][1]);
+    ctx.stroke();
+  });
+}
+
+/* ─── Helpers ────────────────────────────────── */
+function fillRoundRect(ctx, x, y, w, h, r) {
+  r = Math.min(Math.max(r, 0), w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);   ctx.quadraticCurveTo(x + w, y,     x + w, y + r);
+  ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);   ctx.quadraticCurveTo(x,     y + h, x,     y + h - r);
+  ctx.lineTo(x, y + r);       ctx.quadraticCurveTo(x,     y,     x + r, y);
+  ctx.closePath();
+  ctx.fill();
+}
+
+/* ─── Download ───────────────────────────────── */
+    function downloadQR(fmt) {
+      const canvas = document.getElementById('qrCanvas');
+      if (!generated) return;
+
+      let name = document.getElementById('fileName')?.value.trim() || 'qr-studio';
+
+      // chống lỗi tên file (Windows/Mac/Linux)
+      name = name.replace(/[\\/:*?"<>|]/g, '-');
+
+      if (fmt === 'png') {
+        const a = document.createElement('a');
+        a.download = `${name}.png`;
+        a.href = canvas.toDataURL('image/png');
+        a.click();
+      } else {
+        const w = canvas.width, h = canvas.height;
+
+        const svg = `
+          <svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
+            <image href="${canvas.toDataURL('image/png')}" width="${w}" height="${h}"/>
+          </svg>
+        `;
+
+        const a = document.createElement('a');
+        a.download = `${name}.svg`;
+        a.href = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        a.click();
+      }
+    }
+
+function setMsg(text, type) {
+  const el = document.getElementById('msg');
+  el.textContent = text;
+  el.className = 'msg' + (type ? ' ' + type : '');
+}
+</script>
+</body>
+</html>
